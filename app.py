@@ -106,7 +106,18 @@ def detect(payload: DetectionRequest):
     roi = parse_roi(payload)
 
     recent_img = get_ndvi_composite(roi, payload.start_date, payload.end_date)
+    if recent_img.bandNames().size().getInfo() == 0:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No cloud-free imagery found for the recent dates ({payload.start_date} to {payload.end_date}). Try expanding the date range."
+        )
+
     prev_img = get_ndvi_composite(roi, payload.prev_start_date, payload.prev_end_date)
+    if prev_img.bandNames().size().getInfo() == 0:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No cloud-free imagery found for the baseline dates ({payload.prev_start_date} to {payload.prev_end_date}). Try expanding the date range."
+        )
     
     ndvi_recent = recent_img.select("NDVI")
     ndvi_prev = prev_img.select("NDVI")
