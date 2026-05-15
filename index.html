@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EnVel — Deforestation Change Detection</title>
+    <meta name="description" content="Analyse Sentinel-2 NDVI change to detect deforestation events with precision. Draw a region of interest and run a cloud-free composite comparison." />
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,700;1,400&display=swap" rel="stylesheet" />
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- Top navigation bar -->
+    <nav class="topbar" role="navigation" aria-label="Main navigation">
+      <div class="topbar__brand">
+        <span class="topbar__logo" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="14" cy="14" r="13" stroke="#4ade80" stroke-width="1.5"/>
+            <path d="M14 21 C14 21 7 16 7 11 C7 7.7 10.1 5 14 5 C17.9 5 21 7.7 21 11 C21 16 14 21 14 21Z" fill="#4ade80" fill-opacity="0.18" stroke="#4ade80" stroke-width="1.2"/>
+            <circle cx="14" cy="11" r="2.5" fill="#4ade80" fill-opacity="0.6"/>
+          </svg>
+        </span>
+        <span class="topbar__name">EnVel</span>
+        <span class="topbar__divider" aria-hidden="true">|</span>
+        <span class="topbar__subtitle">Deforestation Monitor</span>
+      </div>
+      <div class="topbar__meta">
+        <span class="topbar__badge">Sentinel-2 · NDVI</span>
+        <span class="topbar__badge topbar__badge--green">GEE Powered</span>
+      </div>
+    </nav>
+
+    <div class="page">
+      <!-- Left sidebar: controls -->
+      <aside class="sidebar" role="complementary" aria-label="Detection controls">
+        <!-- Header block -->
+        <div class="sidebar__header">
+          <p class="eyebrow">Satellite Change Analysis</p>
+          <h1>Deforestation<br /><em>Detection</em></h1>
+          <p class="subhead">
+            Draw a region of interest on the map, set your date windows, and run
+            a cloud-free NDVI comparison using Sentinel-2 imagery.
+          </p>
+        </div>
+
+        <!-- Control panel -->
+        <div class="panel" role="form" aria-label="Detection parameters">
+          <!-- Recent window -->
+          <div class="field-group">
+            <div class="field-group__label">
+              <span class="field-group__icon" aria-hidden="true">📅</span>
+              Recent window
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="startDate">Start</label>
+                <input type="date" id="startDate" name="startDate" />
+              </div>
+              <div class="field">
+                <label for="endDate">End</label>
+                <input type="date" id="endDate" name="endDate" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Baseline window -->
+          <div class="field-group">
+            <div class="field-group__label">
+              <span class="field-group__icon" aria-hidden="true">🗓</span>
+              Baseline window (prior year)
+            </div>
+            <div class="row">
+              <div class="field">
+                <label for="prevStartDate">Start</label>
+                <input type="date" id="prevStartDate" name="prevStartDate" />
+              </div>
+              <div class="field">
+                <label for="prevEndDate">End</label>
+                <input type="date" id="prevEndDate" name="prevEndDate" />
+              </div>
+            </div>
+          </div>
+
+          <!-- NDVI threshold -->
+          <div class="field-group">
+            <div class="field-group__label">
+              <span class="field-group__icon" aria-hidden="true">📉</span>
+              NDVI drop threshold
+            </div>
+            <div class="field field--inline">
+              <input type="number" id="threshold" name="threshold" step="0.05" value="-0.2" />
+              <span class="field__unit">Δ NDVI</span>
+            </div>
+            <p class="hint">Pixels below this delta are flagged as deforested.</p>
+          </div>
+
+          <!-- Manual bounding box -->
+          <details class="collapsible" id="bboxDetails">
+            <summary class="collapsible__trigger">
+              <span class="collapsible__icon" aria-hidden="true">📐</span>
+              Manual bounding box
+              <span class="collapsible__caret" aria-hidden="true">▾</span>
+            </summary>
+            <div class="collapsible__body">
+              <div class="row">
+                <div class="field">
+                  <label for="west">West</label>
+                  <input type="number" id="west" name="west" placeholder="−180 … 180" step="0.0001" />
+                </div>
+                <div class="field">
+                  <label for="south">South</label>
+                  <input type="number" id="south" name="south" placeholder="−90 … 90" step="0.0001" />
+                </div>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="east">East</label>
+                  <input type="number" id="east" name="east" placeholder="−180 … 180" step="0.0001" />
+                </div>
+                <div class="field">
+                  <label for="north">North</label>
+                  <input type="number" id="north" name="north" placeholder="−90 … 90" step="0.0001" />
+                </div>
+              </div>
+              <p class="hint">Leave empty to use the drawn rectangle.</p>
+            </div>
+          </details>
+
+          <!-- Action -->
+          <button id="runDetection" type="button" class="btn-primary">
+            <span class="btn-primary__icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <circle cx="9" cy="9" r="8" stroke="currentColor" stroke-width="1.4" stroke-opacity="0.5"/>
+                <path d="M6.5 6.5 L12.5 9 L6.5 11.5 Z" fill="currentColor"/>
+              </svg>
+            </span>
+            Run Detection
+          </button>
+
+          <!-- Status message -->
+          <div class="status-bar" id="statusBar" role="status" aria-live="polite">
+            <span class="status-bar__dot" id="statusDot" aria-hidden="true"></span>
+            <span id="status">Draw a rectangle to define the region of interest.</span>
+          </div>
+        </div>
+
+        <!-- Footer note -->
+        <p class="sidebar__footer">
+          Imagery: COPERNICUS/S2_SR_HARMONIZED · Cloud filter ≤ 20 %
+        </p>
+      </aside>
+
+      <!-- Map area -->
+      <main class="map-area" role="main">
+        <div id="map" aria-label="Interactive satellite map"></div>
+
+        <!-- Legend -->
+        <aside class="legend" role="note" aria-label="NDVI change legend">
+          <h3 class="legend__title">NDVI Change</h3>
+          <div class="legend__bar" aria-hidden="true"></div>
+          <div class="legend__labels">
+            <span>Low loss</span>
+            <span>High loss</span>
+          </div>
+        </aside>
+
+        <!-- Result stats card (hidden until detection runs) -->
+        <div class="stats-card" id="statsCard" aria-live="polite" hidden>
+          <div class="stats-card__item">
+            <span class="stats-card__value" id="statPatches">—</span>
+            <span class="stats-card__label">Patches detected</span>
+          </div>
+          <div class="stats-card__sep" aria-hidden="true"></div>
+          <div class="stats-card__item">
+            <span class="stats-card__value" id="statThreshold">—</span>
+            <span class="stats-card__label">Δ NDVI threshold</span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Thumbnails section (hidden by default) -->
+    <section class="thumbnails-section" id="thumbnailsSection" hidden>
+      <div class="thumbnails-section__header">
+        <h2>Satellite Imagery Analysis</h2>
+        <p>Raw True Color composites & Deforestation mask</p>
+      </div>
+      <div class="thumbnails-grid">
+        <div class="thumbnail-card">
+          <div class="thumbnail-card__label">Baseline (Before)</div>
+          <div class="thumbnail-card__img-wrapper">
+            <img id="imgBefore" alt="Before imagery" />
+            <div class="thumbnail-card__loader">Loading...</div>
+          </div>
+        </div>
+        <div class="thumbnail-card">
+          <div class="thumbnail-card__label">Recent (After)</div>
+          <div class="thumbnail-card__img-wrapper">
+            <img id="imgAfter" alt="After imagery" />
+            <div class="thumbnail-card__loader">Loading...</div>
+          </div>
+        </div>
+        <div class="thumbnail-card">
+          <div class="thumbnail-card__label">Deforested Patches</div>
+          <div class="thumbnail-card__img-wrapper">
+            <img id="imgPatches" alt="Deforestation patches overlay" />
+            <div class="thumbnail-card__loader">Loading...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
